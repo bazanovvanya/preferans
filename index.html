@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Преферанс</title>
 <meta name="description" content="Преферанс на троих против двух ботов. Работает без интернета.">
-<meta name="theme-color" content="#17473a">
+<meta name="theme-color" content="#0e3b33">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Преферанс">
@@ -15,11 +16,12 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="app">
-  <header><button id="bMenu" class="tb">Меню</button><div id="contract" aria-live="polite"></div><button id="bScore" class="tb">Пуля</button></header>
+<div id="home" hidden></div>
+<div id="app" hidden>
+  <header><button id="bHome" class="ic" aria-label="В главное меню"></button><div id="contract" aria-live="polite"></div><button id="bScore" class="ic wide" aria-label="Счёт"></button></header>
   <section id="opps"></section>
   <main id="table"></main>
-  <div id="say" aria-live="polite"></div>
+  <section id="panel" aria-live="polite"></section>
   <section id="hands"></section>
 </div>
 <dialog id="sheet"></dialog>

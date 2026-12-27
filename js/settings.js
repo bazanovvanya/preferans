@@ -76,8 +76,8 @@ export function formHTML(groups, o) {
       else c = `<input type="text" id="${id}" data-k="${k}" maxlength="12" autocomplete="off" value="${esc(v)}">`;
       return `<div class="f"><label for="${id}">${t}${note ? `<small>${note}</small>` : ''}</label>${c}</div>`;
     }).join('');
-    return rows && `<h3>${title}</h3>${rows}`;
-  }).join('');
+    return rows && `<h3>${title}</h3><div class="grp">${rows}</div>`;
+  }).join('').replace(/[♠♣♦♥]/g, '$&\uFE0E');
 }
 // Записать изменённое поле в объект настроек
 export function readField(groups, o, el, delta = 0) {
