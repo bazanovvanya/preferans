@@ -1,6 +1,6 @@
 import * as E from './engine.js';
 import { VIEW, BOTS, RULES, OPT_DEF, formHTML, readField, esc } from './settings.js';
-import { pulka } from './pulka.js';
+import { pulka, changes } from './pulka.js';
 const $ = s => document.querySelector(s), KEY = 'pref-game', OPT = 'pref-opt', RUL = 'pref-rules', SETS = 'pref-sets';
 const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* приватный режим: играем без сохранения */ } };
@@ -286,8 +286,10 @@ function scoreTable() {
 }
 // Классическая пуля и итоги над ней
 function standings(ds) {
-  const n = E.net(st), p = i => `<div class="pl">${av(i)}<b class="big ${ds ? (ds[i] < -.5 ? 'dn' : ds[i] > .5 ? 'up' : '') : ''}">${sgn((ds || n)[i])}</b>${ds ? `<small>всего ${sgn(n[i])}</small>` : ''}</div>`;
-  return `<div class="trio">${[1, 0, 2].map(p).join('')}</div><div class="paper">${pulka(st)}</div>`;
+  const c = changes(st), one = x => (x > 0 ? '+' : '') + String(Math.round(x * 10) / 10).replace('-', '−').replace('.', ',');
+  const what = i => { const w = c.whists[i].reduce((a, b) => a + b, 0), r = [['пуля', c.pool[i]], ['гора', c.mount[i]], ['висты', w]].filter(x => x[1]); return r.length ? `<div class="chg">${r.map(([t, v]) => `<span>${t} ${one(v)}</span>`).join('')}</div>` : ''; };
+  const n = E.net(st), p = i => `<div class="pl">${av(i)}<b class="big ${ds ? (ds[i] < -.5 ? 'dn' : ds[i] > .5 ? 'up' : '') : ''}">${sgn((ds || n)[i])}</b>${ds ? `<small>всего ${sgn(n[i])}</small>${what(i)}` : ''}</div>`;
+  return `<div class="trio">${[1, 0, 2].map(p).join('')}</div><div class="paper">${pulka(st, !!ds)}</div>`;
 }
 function outcome(x) {
   const D = x.declarer, t = x.taken;

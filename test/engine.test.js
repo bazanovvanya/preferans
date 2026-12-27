@@ -84,3 +84,9 @@ test('мизер бота: человек ловит за двоих с перв
   s.elder = s.turn = 1; assert.equal(E.controller(s), 1); assert.equal(E.viewFor(s, 1).hands[0], null); // играющий ходит, не видя защиты
   E.act(s, { type: 'play', card: E.legalCards(s)[0] }); assert.equal(E.controller(s), 0); assert.ok(E.viewFor(s, 0).hands[2]);
   const m = mk(0); m.elder = m.turn = 1; assert.equal(E.controller(m), 1); assert.ok(!E.revealed(m)); });
+
+test('изменения за сдачу для пули', async () => {
+  const { changes, pulka } = await import('../js/pulka.js');
+  const s = game(); s.pool = [9, 4, 7]; s.log.push({ after: { pool: [9, 4, 7], mount: [0, 0, 0], whists: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] } });
+  Object.assign(s, { phase: 'whist', declarer: 0, contract: 1, turn: 1 }); E.act(s, { type: 'whist', what: 'pass' }); E.act(s, { type: 'whist', what: 'pass' });
+  const c = changes(s); assert.deepEqual(c.pool, [1, 0, 1]); assert.equal(c.whists[0][2], 10); assert.equal((pulka(s, true).match(/class="mark"/g) || []).length, 3); assert.ok(!pulka(s).includes('mark')); });

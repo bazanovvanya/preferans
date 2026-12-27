@@ -176,3 +176,8 @@ th:first-child,td:first-child{text-align:left}
 .pulka .dot{stroke:#33427d;stroke-width:1}
 .poolrow{display:flex;gap:10px;align-items:center}.poolrow .tabs{flex:1;margin:0}.poolrow input{width:92px;height:50px;border-radius:14px;text-align:center;font-size:18px}
 .pulka .ln circle{fill:#fbf8ec}
+.pulka .mark{fill:#ffd84d;transform-origin:center;transform-box:fill-box;animation:mark .45s .35s cubic-bezier(.2,.9,.3,1.2) backwards}
+@keyframes mark{from{transform:scaleX(0);opacity:0}}
+.pulka .plus{font-size:15px;font-weight:700;fill:#c4262e}
+.chg{display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:3px}.chg span{background:#ffd84d;color:var(--ink);border-radius:7px;padding:0 8px;font-size:13px;font-weight:650;line-height:20px}
+.trio{align-items:start}
