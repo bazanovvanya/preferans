@@ -5,6 +5,7 @@ export const VIEW = [
   ['Стол', [
     ['cloth', 'Цвет стола', SEL, [['green', 'зелёный'], ['blue', 'синий'], ['wine', 'бордовый'], ['dark', 'тёмный']]],
     ['size', 'Размер карт', SEL, [[0, 'мелкие'], [1, 'обычные'], [2, 'крупные']], 'Крупные – только на высоких экранах'],
+    ['ranks', 'Обозначения карт', SEL, [['en', 'J Q K A'], ['ru', 'В Д К Т']]],
     ['four', 'Четыре цвета мастей', YN],
     ['suits', 'Порядок мастей', SEL, [['alt', 'чередовать цвета'], ['rank', '♠ ♣ ♦ ♥']]],
     ['trumpFirst', 'Козырь слева', YN],
@@ -15,6 +16,7 @@ export const VIEW = [
     ['hints', 'Кнопка подсказки', YN],
     ['dim', 'Затемнять карты, которыми нельзя ходить', YN]]],
   ['Темп', [
+    ['pass', 'Спасовал, играют лёжа', SEL, [['ask', 'спрашивать'], ['watch', 'смотреть'], ['skip', 'сразу итог']]],
     ['pace', 'Пауза перед ходом бота', SEL, [[0, 'нет'], [250, '0,25 с'], [600, '0,6 с'], [1100, '1 с'], [2000, '2 с']]],
     ['hold', 'Показывать взятку', SEL, [[400, '0,4 с'], [1100, '1 с'], [2000, '2 с'], [3500, '3,5 с'], [-1, 'до касания']]]]],
 ];
@@ -62,7 +64,7 @@ export const RULES = [
     ['exitByFail', 'Подсад тоже выводит из распасов', YN, null, '', s => s.rasp],
     ['raspSameDealer', 'После распасов сдаёт тот же', YN, null, 'И после пересдачи']]],
 ];
-export const OPT_DEF = { cloth: 'green', size: 1, four: false, suits: 'alt', trumpFirst: false, asc: false, oneTap: false, autoOne: false, hints: true, dim: true, pace: 600, hold: 1100, tip: true, name1: 'Семён', name2: 'Аркадий', skill1: 1, skill2: 1, bold1: 0, bold2: 0 };
+export const OPT_DEF = { cloth: 'green', size: 1, ranks: 'en', pass: 'ask', four: false, suits: 'alt', trumpFirst: false, asc: false, oneTap: false, autoOne: false, hints: true, dim: true, pace: 600, hold: 1100, tip: true, name1: 'Семён', name2: 'Аркадий', skill1: 1, skill2: 1, bold1: 0, bold2: 0 };
 
 export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const get = (o, k) => (k.startsWith('exit') && k.length === 5 ? o.exit[+k[4]] : o[k]);

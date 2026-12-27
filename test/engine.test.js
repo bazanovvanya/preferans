@@ -76,3 +76,11 @@ test('помощь по цене пули', () => { const s = game({ poolValue: 
 test('старые сохранения и мусор в настройках', () => {
   const o = E.normalize({ convention: 'piter', pool: 20, progression: 3, exit: '677', consolation: false, tenCheck: false }); assert.equal(o.pool, 20); assert.equal(o.mountMult, 2); assert.equal(o.consolation, 'none'); assert.deepEqual(o.exit, [7, 7, 7]); assert.equal(o.tenCheck, false);
   assert.equal(E.normalize({ pool: NaN }).pool, 1); assert.equal(E.normalize({ raspSteps: 'x' }).raspSteps, 2); for (const p in E.PRESETS) assert.equal(E.presetOf(E.normalize({ ...E.PRESETS[p].set, pool: 7 })), p); assert.equal(E.presetOf(E.normalize({ raspBase: 9 })), ''); });
+
+test('мизер бота: человек ловит за двоих с первого хода', () => {
+  const mk = decl => { const s = game(); Object.assign(s, { phase: 'play', declarer: decl, contract: E.MISERE, open: true, turn: s.elder }); return s; };
+  const s = game(); s.dealer = 1; E.deal(s); // первая рука — 2
+  Object.assign(s, { phase: 'play', declarer: 1, contract: E.MISERE, open: true, turn: 2 }); assert.equal(E.controller(s), 0); assert.ok(E.viewFor(s, 0).hands[2]); assert.equal(E.viewFor(s, 0).hands[1], null);
+  s.elder = s.turn = 1; assert.equal(E.controller(s), 1); assert.equal(E.viewFor(s, 1).hands[0], null); // играющий ходит, не видя защиты
+  E.act(s, { type: 'play', card: E.legalCards(s)[0] }); assert.equal(E.controller(s), 0); assert.ok(E.viewFor(s, 0).hands[2]);
+  const m = mk(0); m.elder = m.turn = 1; assert.equal(E.controller(m), 1); assert.ok(!E.revealed(m)); });

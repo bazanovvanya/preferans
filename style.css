@@ -160,3 +160,19 @@ th:first-child,td:first-child{text-align:left}
 .mini i:last-child{margin-right:0}
 .ic.wide{display:flex;align-items:center;justify-content:center;gap:7px}.ic small{font-weight:500;font-size:14px;color:var(--dim)}
 .st{white-space:nowrap}
+.ohand{grid-column:1/-1;display:flex;--cw:46px;--ch:64px;padding-left:6px;border-left:4px solid #e8734a;border-radius:4px;margin-top:-4px}
+.ohand.o2{border-color:#6c6be0}
+.ohand .card{margin-left:var(--ov);border-radius:8px}.ohand .card:first-child{margin-left:0}
+.ohand .r{font-size:19px;left:4px;top:4px}.ohand .ten{left:3px}.ohand .s{top:24px;left:4px;font-size:16px}.ohand .c{font-size:23px;right:4px;bottom:3px}
+.rest .card{filter:brightness(.62)}
+#panel:empty{padding:0}
+.trio{display:grid;grid-template-columns:1fr 1fr 1fr;margin:14px 0 12px}
+.trio .pl{flex-direction:column;gap:5px;padding:0;border:0!important}.trio .big{text-align:center}.trio small{color:var(--dim);font-size:13px}
+.paper{background:#fbf8ec;border-radius:16px;padding:10px;box-shadow:inset 0 0 40px #b9a87326}
+.pulka{width:100%;height:auto;max-height:52dvh;stroke:none;fill:#1f2f6b}
+.pulka .ln{fill:none;stroke:#33427d;stroke-width:1.5}
+.pulka text{font:400 15px "Bradley Hand","Noteworthy","Marker Felt",cursive;text-anchor:middle;fill:#5b6796}
+.pulka .now{font-weight:700;font-size:18px;fill:#17245c}.pulka .lim{font-size:19px;font-weight:700;fill:#17245c}
+.pulka .dot{stroke:#33427d;stroke-width:1}
+.poolrow{display:flex;gap:10px;align-items:center}.poolrow .tabs{flex:1;margin:0}.poolrow input{width:92px;height:50px;border-radius:14px;text-align:center;font-size:18px}
+.pulka .ln circle{fill:#fbf8ec}

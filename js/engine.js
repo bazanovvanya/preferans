@@ -157,7 +157,9 @@ export function controller(st) {
   // мизер и проверка десятерной: человек (место 0) ловит за двоих
   return st.declarer !== 0 ? 0 : st.turn;
 }
-export const revealed = st => st.open && (st.settings.reveal === 'before' || st.tricks.length > 0 || st.trick.length > 0);
+// На мизере бота человек ловит за двоих с первого хода, если первым ходит не сам играющий
+const catching = st => isMisere(st) && st.declarer !== 0 && st.elder !== st.declarer;
+export const revealed = st => st.open && (st.settings.reveal === 'before' || catching(st) || st.tricks.length > 0 || st.trick.length > 0);
 
 function startPlay(st) { st.phase = 'play'; st.turn = st.elder; }
 
@@ -307,7 +309,8 @@ function finish(st) {
     for (let j = 0; j < 3; j++) st.whists[i][j] += d.whists[i][j];
   }
   st.result = d;
-  st.log.push({ n: st.dealNo, declarer: D, contract: st.contract, taken: t.slice(), whist: st.whist.slice(), played: st.tricks.length > 0, d, net: net(st), delta: net(st).map((x, i) => x - before[i]) });
+  st.log.push({ n: st.dealNo, declarer: D, contract: st.contract, taken: t.slice(), whist: st.whist.slice(), played: st.tricks.length > 0, d, net: net(st), delta: net(st).map((x, i) => x - before[i]),
+    after: { pool: st.pool.slice(), mount: st.mount.slice(), whists: st.whists.map(w => w.slice()) } });
   const N = S.pool;
   st.over = (S.dealLimit > 0 && st.dealNo >= S.dealLimit) ||
     (S.poolType === 'sum' ? st.pool[0] + st.pool[1] + st.pool[2] >= 3 * N : S.poolType === 'each' && st.pool.every(p => p >= N));
