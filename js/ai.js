@@ -4,7 +4,9 @@ import { suitOf, rankOf, level, trumpOf, priceOf, quotaOf, next, MISERE, trickWi
 import * as S from './solver.js';
 
 const now = () => performance.now();
-const P = 20 / 3; // очко горы/пули в вистах для самого игрока
+// Цены в вистах для самого игрока по правилам партии: пуля, гора, вист, консоляция
+let R = { P: 20 / 3, M: 20 / 3, W: 1, C: 2 }, SK = { m: 1, noise: 0, bold: 0 };
+const rules = s => { R = { P: s.poolValue * 2 / 3, M: s.mountMult * 20 / 3, W: s.whistMult, C: { both: 2, whisters: 1.4, none: 0 }[s.consolation], resp: s.resp }; };
 const byteOf = (m, s) => (m >>> (s * 8)) & 255;
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const low = x => 31 - Math.clz32(x & -x), high = x => 31 - Math.clz32(x);
@@ -61,9 +63,9 @@ const deckWithout = m => { const r = []; for (let c = 0; c < 32; c++) if (!(m & 
 
 function hands3(decl, h, a, b) { const r = [0, 0, 0]; r[decl] = h; r[next(decl)] = a; r[next(next(decl))] = b; return r; }
 
-function uDecl(t, L, k) { // выгода играющего в вистах
+function uDecl(t, L) { // выгода играющего в вистах
   const p = priceOf(L), u = L - t;
-  return u <= 0 ? P * p * k - p * k * (10 - t) * (L === 10 ? 0 : 0.8) : -(P * p * k * u + p * k * (10 - t) + 2 * p * k * u);
+  return u <= 0 ? R.P * p - p * R.W * (10 - t) * (L === 10 ? 0 : 0.8) : -(R.M * p * u + p * R.W * (10 - t) + R.C * p * R.W * u);
 }
 
 // ---- торговля ----
@@ -72,30 +74,32 @@ function raspValue(v, me) {
   for (let i = 0; i < n; i++) {
     shuffle(u);
     const h = [0, 0, 0]; h[v.seat] = me; h[next(v.seat)] = S.mask(u.slice(0, 10)); h[next(next(v.seat))] = S.mask(u.slice(10, 20));
-    sum += playoutRasp(h, [], v.elder, 0, u.slice(20), v.elder)[v.seat];
+    sum += playoutRasp(h, [], v.elder, 0, u.slice(20), v.elder, v.settings.raspTalon)[v.seat];
   }
-  return -10 * v.raspPrice * (sum / n - 10 / 3);
+  const s = v.settings;
+  if (!s.rasp) return 0;
+  return -(s.raspTo === 'mount' ? 10 * s.mountMult : 1.5 * s.raspWhist) * v.raspPrice * (sum / n - 10 / 3);
 }
 function chooseBid(v, ms) {
   const legal = v.legal, me = S.mask(v.hands[v.seat]), end = now() + ms;
-  const games = legal.filter(b => b !== null && b !== MISERE), k = v.settings.convention === 'piter' ? 2 : 1;
+  const games = legal.filter(b => b !== null && b !== MISERE), cap = 40 * SK.m;
   const u = deckWithout(me), deal = () => { shuffle(u); return { tal: u.slice(0, 2), a: S.mask(u.slice(2, 12)), b: S.mask(u.slice(12, 22)) }; };
   const isElder = v.elder === v.seat;
   if (legal.includes(MISERE) && danger(me, 0) <= 6) {
     let sum = 0, n = 0;
-    while (n < 40 && (n < 5 || now() < end)) {
+    while (n < cap && (n < 5 || now() < end)) {
       const { tal, a, b } = deal(), pl = miserePlans(v.hands[v.seat].concat(tal), 2);
       let best = 99;
       for (const p of pl) { S.setup(4, v.seat, true); best = Math.min(best, S.solve(hands3(v.seat, p.h, a, b), [], v.elder, 3)); if (!best) break; }
-      sum += best ? -P * 10 * best : P * 10; n++;
+      sum += best ? -R.M * 10 * best : R.P * 10; n++;
       if (n >= 5 && sum / n < -40) break;
     }
-    if (sum / n > 14) return MISERE;
+    if (sum / n > 14 - SK.bold * 14) return MISERE;
   }
   if (!games.length) return null;
   const bid = games[0], minL = level(bid), minT = trumpOf(bid);
   let sum = 0, n = 0;
-  while (n < 40 && (n < 12 || now() < end)) {
+  while (n < cap && (n < 12 || now() < end)) {
     const { tal, a, b } = deal(), pl = plans(v.hands[v.seat].concat(tal), [0, 1, 2, 3, 4], 1);
     const alt = plans(v.hands[v.seat].concat(tal), [0, 1, 2, 3, 4].filter(t => t !== pl[0].t), 1);
     let best = -999;
@@ -103,18 +107,18 @@ function chooseBid(v, ms) {
       S.setup(p.t, v.seat, false);
       const t = S.solve(hands3(v.seat, p.h, a, b), [], v.elder), lo = p.t >= minT ? minL : minL + 1;
       if (lo > 10) continue;
-      best = Math.max(best, uDecl(t, Math.max(lo, Math.min(t, 10)), k) - (t > lo ? priceOf(t) * 3 : 0)); // не знаем расклад заранее
+      best = Math.max(best, uDecl(t, Math.max(lo, Math.min(t, 10))) - (t > lo ? priceOf(t) * 3 : 0)); // не знаем расклад заранее
     }
     sum += best; n++;
     if (n === 12 && sum / n < -60) break;
   }
   const alone = v.cur === null, pass = alone ? Math.min(0, raspValue(v, me) * (v.bids.length === 2 ? 0.8 : 0.4)) : 0;
-  return sum / n > pass + (isElder ? 0 : 2) ? bid : null;
+  return sum / n + (Math.random() - 0.5) * SK.noise > pass + (isElder ? 0 : 2) - SK.bold * 10 ? bid : null;
 }
 
 // ---- снос и заказ ----
 function chooseDiscard(v, ms) {
-  const c = v.hands[v.seat], mine = S.mask(c), u = deckWithout(mine), end = now() + ms, k = v.settings.convention === 'piter' ? 2 : 1;
+  const c = v.hands[v.seat], mine = S.mask(c), u = deckWithout(mine), end = now() + ms;
   const opp = () => { shuffle(u); return [S.mask(u.slice(0, 10)), S.mask(u.slice(10, 20))]; };
   if (v.cur === MISERE) {
     const pl = miserePlans(c, 8).map(p => ({ ...p, s: 0 })); let n = 0;
@@ -130,13 +134,13 @@ function chooseDiscard(v, ms) {
   for (const x of byT) pl.push(...x);
   for (const p of pl) p.hist = new Array(11).fill(0);
   let n = 0;
-  while (n < 50 && (n < 10 || now() < end)) {
+  while (n < 50 * SK.m && (n < 10 || now() < end)) {
     const [a, b] = opp(); n++;
     for (const p of pl) { S.setup(p.t, v.seat, false); p.hist[S.solve(hands3(v.seat, p.h, a, b), [], v.elder)]++; }
   }
   let best = null;
   for (const p of pl) for (let L = p.t >= minT ? minL : minL + 1; L <= 10; L++) {
-    let e = 0; for (let t = 0; t <= 10; t++) e += p.hist[t] * uDecl(t, L, k);
+    let e = 0; for (let t = 0; t <= 10; t++) e += p.hist[t] * uDecl(t, L);
     e = e / n + p.e * 0.3;
     if (!best || e > best.e) best = { e, cards: p.d, bid: (L - 6) * 5 + p.t };
   }
@@ -151,7 +155,7 @@ function knowledge(v) {
     if (ls >= 0 && suitOf(card) !== ls) { voids[seat] |= 1 << ls; if (tr < 4 && suitOf(card) !== tr) voids[seat] |= 1 << tr; }
   } };
   for (const t of v.tricks) scan(t.cards, t.ls);
-  if (v.trick.length) scan(v.trick, v.contract === 'rasp' && v.tricks.length < 2 ? suitOf(v.talon[v.tricks.length]) : suitOf(v.trick[0].card));
+  if (v.trick.length) scan(v.trick, v.contract === 'rasp' && v.settings.raspTalon && v.tricks.length < 2 ? suitOf(v.talon[v.tricks.length]) : suitOf(v.trick[0].card));
   return { voids, played, tr };
 }
 // раздать неизвестные карты: slots — места по рукам (3 = снос), ограничения can(card, slot)
@@ -216,17 +220,17 @@ export function sampleWorlds(v, want) {
 
 // ---- вист ----
 function chooseWhist(v, ms) {
-  const D = v.declarer, L = level(v.contract), p = priceOf(L), q = quotaOf(L), end = now() + ms;
+  const D = v.declarer, L = level(v.contract), pr = priceOf(L), p = pr * R.W, G = R.M * pr * R.resp, q = quotaOf(L), end = now() + ms;
   const [d1, d2] = [next(D), next(next(D))], partner = v.seat === d1 ? d2 : d1, both = v.whist[partner] === 'whist';
-  const ws = sampleWorlds(v, 24); let e = 0, n = 0;
+  const ws = sampleWorlds(v, Math.round(24 * SK.m)); let e = 0, n = 0;
   S.setup(trumpOf(v.contract), D, false);
   for (const w of ws) {
     const t = S.solve(w, [], v.elder), def = 10 - t, sh = Math.max(0, q - def), u = Math.max(0, L - t);
-    if (both) e += q > 1 ? p * def / 2 - P * p * sh / 2 : p * def / 2 - P * p * sh;
-    else e += p * def - P * p * sh + p * u;
+    if (both) e += p * def / 2 - G * sh * (q > 1 || v.settings.resp8 === 'both' ? 0.5 : 1);
+    else e += p * def * (u && !v.settings.greedy ? 0.5 : 1) - G * sh + (v.settings.consolation === 'none' ? 0 : p * u);
     n++; if (now() > end && n >= 8) break;
   }
-  e /= n;
+  e = e / n + SK.bold * p * 0.7 + (Math.random() - 0.5) * SK.noise;
   if (both) return e > p * 0.5 ? 'whist' : 'pass';
   const alt = v.legal.includes('half') ? p * q / 2 : v.whist[partner] === 'half' ? -p * q / 4 : 0;
   return e > alt + p * 0.25 ? 'whist' : v.legal.includes('half') ? 'half' : 'pass';
@@ -245,14 +249,14 @@ function choosePlay(v, ms) {
   if (moves.length === 1) return moves[0];
   if (v.contract === 'rasp') return playRasp(v, moves, ms);
   const mis = v.contract === MISERE, D = v.declarer, tr = mis ? 4 : trumpOf(v.contract), L = mis ? 0 : level(v.contract), end = now() + ms;
-  const p = mis ? 10 : priceOf(L), q = mis ? 0 : quotaOf(L), sc = moves.map(() => 0);
+  const p = mis ? 10 : priceOf(L), w1 = p * R.W, q = mis ? 0 : quotaOf(L), sc = moves.map(() => 0);
   const val = t => { // с точки зрения играющего
     if (mis) return -t * 10 - (t ? 10 : 0);
-    const u = L - t, mk = u <= 0 ? P * p : -(P * p * u + 2 * p * u);
-    return me === D ? mk - p * (10 - t) : mk * 0.6 - p * (10 - t) + P * p * Math.max(0, q - (10 - t));
+    const u = L - t, mk = u <= 0 ? R.P * p : -(R.M * p * u + R.C * w1 * u);
+    return me === D ? mk - w1 * (10 - t) : mk * 0.6 - w1 * (10 - t) + R.M * p * R.resp * Math.max(0, q - (10 - t));
   };
   S.setup(tr, D, mis);
-  const ws = sampleWorlds(v, Math.min(60, 20 + v.tricks.length * 8)); let n = 0;
+  const ws = sampleWorlds(v, Math.max(3, Math.round(SK.m * Math.min(60, 20 + v.tricks.length * 8)))); let n = 0;
   for (const w of ws) {
     for (let i = 0; i < moves.length; i++) sc[i] += val(v.taken[D] + S.solveMove(w, v.trick, me, moves[i], mis ? 3 : 10));
     n++; if (now() > end && n >= 4) break;
@@ -261,7 +265,7 @@ function choosePlay(v, ms) {
   for (let i = 0; i < moves.length; i++) {
     // при равенстве: младшая карта, козыри беречь; на мизере защита и играющий сбрасывают старшие
     const tie = (mis ? 1 : -1) * rankOf(moves[i]) * 0.01 - (!mis && suitOf(moves[i]) === tr && me !== D ? 0.05 : 0);
-    const x = sg * sc[i] / n + tie; if (x > bv) { bv = x; bi = i; }
+    const x = sg * sc[i] / n + tie + (Math.random() - 0.5) * SK.noise; if (x > bv) { bv = x; bi = i; }
   }
   return moves[bi];
 }
@@ -283,28 +287,28 @@ function raspMove(h, s, trick, ls, all) {
   for (let o = 0; o < 4; o++) { const b = byteOf(h[s], o); if (!b) continue; const out = byteOf(all & ~h[s], o), c = low(b), d = S.popcount(out & ~((1 << c) - 1)) - 2 * S.popcount(out & ((1 << c) - 1)) + Math.random(); if (d > bv) { bv = d; best = o * 8 + c; } }
   return best;
 }
-function playoutRasp(h0, trick0, turn, done, tal, elder) {
+function playoutRasp(h0, trick0, turn, done, tal, elder, open) {
   const h = h0.slice(), t = [0, 0, 0]; let trick = trick0.slice(), s = turn;
   while (h[0] | h[1] | h[2] || trick.length) {
-    const ls = done < 2 ? suitOf(tal[done]) : trick.length ? suitOf(trick[0].card) : -1;
+    const ls = open && done < 2 ? suitOf(tal[done]) : trick.length ? suitOf(trick[0].card) : -1;
     const c = raspMove(h, s, trick, ls, h[0] | h[1] | h[2]);
     h[s] &= ~(1 << c); trick.push({ seat: s, card: c }); s = next(s);
-    if (trick.length === 3) { const w = trickWinner(trick, 4, ls < 0 ? suitOf(trick[0].card) : ls); t[w]++; done++; trick = []; s = done < 3 ? elder : w; }
+    if (trick.length === 3) { const w = trickWinner(trick, 4, ls < 0 ? suitOf(trick[0].card) : ls); t[w]++; done++; trick = []; s = open && done < 3 ? elder : w; }
   }
   return t;
 }
 function playRasp(v, moves, ms) {
   const me = v.turn, end = now() + ms, sc = moves.map(() => 0), par = moves.map(() => 0), left = v.hands[me].length, done = v.tricks.length;
   let n = 0, np = 0;
-  const known = v.talon.slice(), exact = left <= 6;
-  while (n < 400 && (n < 30 || now() < end)) {
+  const open = v.settings.raspTalon, cap = 400 * SK.m, known = v.talon.slice(), exact = left <= 6;
+  while (n < cap && (n < 30 || now() < end)) {
     for (const w of sampleWorlds(v, 8)) {
-      const tal = known.slice(); if (tal.length < 2) { const r = deckWithout(w[0] | w[1] | w[2] | S.mask(known) | v.tricks.reduce((m, t) => m | S.mask(t.cards.map(x => x.card)), S.mask(v.trick.map(x => x.card)))); tal.push(r[0] ?? known[0]); }
+      const tal = known.slice(); if (open && tal.length < 2) { const r = deckWithout(w[0] | w[1] | w[2] | S.mask(known) | v.tricks.reduce((m, t) => m | S.mask(t.cards.map(x => x.card)), S.mask(v.trick.map(x => x.card)))); tal.push(r[0] ?? known[0]); }
       for (let i = 0; i < moves.length; i++) {
         const h = w.slice(); h[me] &= ~(1 << moves[i]);
         const trick = v.trick.concat({ seat: me, card: moves[i] }); let g = 0, d = done, turn = next(me), tk = trick;
-        if (trick.length === 3) { const ls = done < 2 ? suitOf(tal[done]) : suitOf(trick[0].card), wn = trickWinner(trick, 4, ls); g = wn === me ? 1 : 0; d++; tk = []; turn = d < 3 ? v.elder : wn; }
-        const t = playoutRasp(h, tk, turn, d, tal, v.elder)[me] + g;
+        if (trick.length === 3) { const ls = open && done < 2 ? suitOf(tal[done]) : suitOf(trick[0].card), wn = trickWinner(trick, 4, ls); g = wn === me ? 1 : 0; d++; tk = []; turn = open && d < 3 ? v.elder : wn; }
+        const t = playoutRasp(h, tk, turn, d, tal, v.elder, open)[me] + g;
         sc[i] += t - (t + v.taken[me] === 0 ? 1 : 0);
         if (exact && np < 60) { S.setup(4, me, true); par[i] += S.solveMove(w, v.trick, me, moves[i]); }
       }
@@ -312,13 +316,15 @@ function playRasp(v, moves, ms) {
     }
   }
   let bi = 0, bv = 1e9;
-  moves.forEach((c, i) => { const x = sc[i] / n + (np ? 0.4 * par[i] / np : 0) - rankOf(c) * 0.004; if (x < bv) { bv = x; bi = i; } });
+  moves.forEach((c, i) => { const x = sc[i] / n + (np ? 0.4 * par[i] / np : 0) - rankOf(c) * 0.004 + (Math.random() - 0.5) * SK.noise * 0.04; if (x < bv) { bv = x; bi = i; } });
   return moves[bi];
 }
 
 let plan = null;
-export function choose(v, ms = 500) {
-  tables();
+// skill: 0 — новичок, 1 — обычный, 2 — сильный; bold: −1 осторожный … 1 рисковый
+export function choose(v, ms = 500, { skill = 1, bold = 0 } = {}) {
+  tables(); rules(v.settings);
+  SK = { m: [0.2, 1, 3][skill], noise: [30, 0, 0][skill], bold }; ms *= [0.5, 1, 2.5][skill];
   switch (v.phase) {
     case 'bid': return { type: 'bid', bid: chooseBid(v, ms) };
     case 'talon': return { type: 'take' };
@@ -326,12 +332,12 @@ export function choose(v, ms = 500) {
     case 'contract': {
       if (plan && plan.key === String(v.discard)) return { type: 'contract', bid: plan.bid };
       // план считался вместе со сносом; если его нет — оценить заново
-      const h = S.mask(v.hands[v.seat]), g = S.mask(v.discard), u = deckWithout(h | g), k = v.settings.convention === 'piter' ? 2 : 1; let best = null;
+      const h = S.mask(v.hands[v.seat]), g = S.mask(v.discard), u = deckWithout(h | g); let best = null;
       const wl = Array.from({ length: 24 }, () => { shuffle(u); return hands3(v.seat, h, S.mask(u.slice(0, 10)), S.mask(u.slice(10))); });
       for (let t = 0; t < 5; t++) {
         if (t < 4 && S.popcount(byteOf(h, t)) < 3) continue;
         S.setup(t, v.seat, false); const r = wl.map(w => S.solve(w, [], v.elder));
-        for (let L = t >= trumpOf(v.cur) ? level(v.cur) : level(v.cur) + 1; L <= 10; L++) { const e = r.reduce((a, x) => a + uDecl(x, L, k), 0) / r.length; if (!best || e > best.e) best = { e, bid: (L - 6) * 5 + t }; }
+        for (let L = t >= trumpOf(v.cur) ? level(v.cur) : level(v.cur) + 1; L <= 10; L++) { const e = r.reduce((a, x) => a + uDecl(x, L), 0) / r.length; if (!best || e > best.e) best = { e, bid: (L - 6) * 5 + t }; }
       }
       return { type: 'contract', bid: best ? best.bid : v.cur };
     }
