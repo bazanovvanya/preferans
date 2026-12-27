@@ -181,3 +181,7 @@ th:first-child,td:first-child{text-align:left}
 .pulka .plus{font-size:15px;font-weight:700;fill:#c4262e}
 .chg{display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:3px}.chg span{background:#ffd84d;color:var(--ink);border-radius:7px;padding:0 8px;font-size:13px;font-weight:650;line-height:20px}
 .trio{align-items:start}
+#panel{position:relative}
+.offer{position:absolute;left:12px;right:12px;bottom:6px;z-index:5;background:var(--sheet);border-radius:24px;padding:12px;display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 40px #0008;animation:pop .16s}
+.offer .btn{padding:0 8px;font-size:16px}.btn.sq{flex:none;width:56px;font-size:24px}
+.hint[aria-expanded=true]{background:#fff;color:var(--ink)}

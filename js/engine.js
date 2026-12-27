@@ -88,7 +88,7 @@ export function deal(st, rnd = Math.random, deck = shuffled(rnd)) {
   st.passed = [false, false, false];
   st.declarer = -1; st.contract = null; st.discard = [];
   st.whist = [null, null, null]; // pass | whist | half | check
-  st.open = false;
+  st.open = false; st.claimed = false;
   st.trick = []; st.tricks = []; st.taken = [0, 0, 0];
   st.result = null;
 }
@@ -219,6 +219,10 @@ export function act(st, a) {
       must(a.type === 'openclose', 'стоя/лёжа');
       st.open = !!a.open; startPlay(st); return;
     case 'play': {
+      if (a.type === 'claim') { // договорились об остатке
+        must(a.taken.length === 3 && a.taken.every(x => Number.isInteger(x) && x >= 0) && a.taken.reduce((x, y) => x + y) === 10 - st.tricks.length, 'предложение');
+        st.taken = st.taken.map((x, i) => x + a.taken[i]); st.claimed = true; st.trick = []; finish(st); return;
+      }
       must(a.type === 'play' && legalCards(st).includes(a.card), 'ход');
       const s = st.turn, ls0 = leadSuit(st);
       st.hands[s] = st.hands[s].filter(c => c !== a.card);
@@ -309,7 +313,7 @@ function finish(st) {
     for (let j = 0; j < 3; j++) st.whists[i][j] += d.whists[i][j];
   }
   st.result = d;
-  st.log.push({ n: st.dealNo, declarer: D, contract: st.contract, taken: t.slice(), whist: st.whist.slice(), played: st.tricks.length > 0, d, net: net(st), delta: net(st).map((x, i) => x - before[i]),
+  st.log.push({ n: st.dealNo, declarer: D, contract: st.contract, taken: t.slice(), whist: st.whist.slice(), played: st.tricks.length > 0 || !!st.claimed, d, net: net(st), delta: net(st).map((x, i) => x - before[i]),
     after: { pool: st.pool.slice(), mount: st.mount.slice(), whists: st.whists.map(w => w.slice()) } });
   const N = S.pool;
   st.over = (S.dealLimit > 0 && st.dealNo >= S.dealLimit) ||

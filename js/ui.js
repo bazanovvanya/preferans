@@ -1,5 +1,6 @@
 import * as E from './engine.js';
 import { VIEW, BOTS, RULES, OPT_DEF, formHTML, readField, esc } from './settings.js';
+import { canClaim, ourSide, remaining } from './claim.js';
 import { pulka, changes } from './pulka.js';
 const $ = s => document.querySelector(s), KEY = 'pref-game', OPT = 'pref-opt', RUL = 'pref-rules', SETS = 'pref-sets';
 const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -24,8 +25,9 @@ function boot() {
 }
 boot();
 const think = (seat, ms = 450) => new Promise((ok, no) => { calls.set(++id, { ok, no }); worker.postMessage({ id, view: E.viewFor(st, seat), ms, skill: seat ? { skill: opt['skill' + seat], bold: opt['bold' + seat] } : { skill: 2 } }); });
+const askClaim = x => new Promise((ok, no) => { calls.set(++id, { ok, no }); worker.postMessage({ id, claim: { st, x } }); });
 const sleep = ms => new Promise(r => { wait = setTimeout(r, ms); skip = () => { clearTimeout(wait); r(); }; });
-let skip = null, screen = 'home', lvl = 0, shownDeal = '', choice = { deal: '', what: '' };
+let skip = null, screen = 'home', lvl = 0, shownDeal = '', choice = { deal: '', what: '' }, offer = 0, refused = ''; // offer: 0 — закрыто, иначе число взяток в предложении
 const pace = () => opt.pace;
 const holdTime = () => (opt.hold < 0 ? 1e9 : opt.hold);
 
@@ -106,7 +108,7 @@ function render() {
   $('#panel').innerHTML = panelHTML(me);
   let h = '';
   if (two) h += `<div class="${me && st.turn !== two ? 'rest' : ''}">${handHTML(two, me && st.turn === two, true)}</div>`;
-  h += `<div class="me ${turn === 0 ? 'on' : ''}">${av(0, badge(0))}<div class="info"><span class="st" id="mySt">${hinted || status(0)}</span></div>${me && opt.hints && st.phase !== 'talon' ? `<button class="hint" data-a="hint">${icon('bulb')}Подсказка</button>` : ''}</div>`;
+  h += `<div class="me ${turn === 0 ? 'on' : ''}">${av(0, badge(0))}<div class="info"><span class="st" id="mySt">${hinted || status(0)}</span></div>${me && opt.hints && st.phase !== 'talon' ? `<button class="hint" data-a="hint" aria-label="Подсказка">${icon('bulb')}${st.phase === 'play' ? '' : 'Подсказка'}</button>` : ''}${me && canClaim(st) && refused !== trickNo() ? `<button class="hint" data-a="offer" aria-expanded="${!!offer}">Предложить</button>` : ''}</div>`;
   h += `<div class="${two && me && st.turn !== 0 ? 'rest' : ''}">` + handHTML(0, me && (st.phase !== 'play' || st.turn === 0), !!two) + '</div>';
   const key = dealKey(), fresh = key !== shownDeal && st.phase === 'bid'; shownDeal = key;
   $('#hands').className = fresh ? 'dealt' : ''; $('#hands').innerHTML = h;
@@ -138,6 +140,7 @@ function panelHTML(me) {
     return `<div class="row"><button class="btn" data-g="skip" ${watching() === 'skip' ? 'disabled' : ''}>${watching() === 'skip' ? 'Считаю…' : 'Сразу итог'}</button></div>`;
   }
   if (!me) return '';
+  if (offer && canClaim(st)) return offerHTML();
   const ph = st.phase;
   if (ph === 'bid') return bidPad(E.legalBids(st), true);
   if (ph === 'talon') return '<div class="row"><button class="btn pri" data-a="take">Взять прикуп</button></div>';
@@ -146,6 +149,21 @@ function panelHTML(me) {
   if (ph === 'whist') { const l = E.legalWhist(st); return `<div class="row"><button class="btn" data-w="pass">Пас</button>${l.includes('half') ? '<button class="btn" data-w="half">Полвиста</button>' : ''}<button class="btn pri" data-w="whist">Вист</button></div>`; }
   if (ph === 'openclose') return '<div class="row"><button class="btn" data-o="0">Стоя</button><button class="btn pri" data-o="1">Лёжа</button></div>';
   return '';
+}
+const trickNo = () => dealKey() + st.tricks.length;
+const tricksWord = k => (k % 10 === 1 && k !== 11 ? 'взятку' : k % 10 > 1 && k % 10 < 5 ? 'взятки' : 'взяток');
+function offerHTML() {
+  const R = remaining(st), we = ourSide(st); offer = Math.min(R - 1, Math.max(1, offer));
+  return `<div class="offer"><div class="row"><button class="btn" data-x="0">${we ? 'Наших' : 'Моих'} больше нет</button><button class="btn" data-x="${R}">Остальные ${we ? 'наши' : 'мои'}</button></div>
+  <div class="row"><button class="btn sq" data-n="-1" aria-label="меньше" ${offer > 1 ? '' : 'disabled'}>−</button><button class="btn pri" data-x="${offer}">${we ? 'Берём' : 'Беру'} ${offer} ${tricksWord(offer)}</button><button class="btn sq" data-n="1" aria-label="больше" ${offer < R - 1 ? '' : 'disabled'}>+</button></div></div>`;
+}
+async function propose(x) {
+  const ep = epoch, key = trickNo() + st.trick.length; offer = 0; busy = true; hinted = '…'; render();
+  let r = { ok: false }; try { r = await askClaim(x); } catch (e) { console.error(e); }
+  if (ep !== epoch || key !== trickNo() + st.trick.length) return;
+  busy = false; hinted = null;
+  if (r.ok) { doAct({ type: 'claim', taken: r.taken }); return loop(); }
+  refused = trickNo(); hinted = '<span class="chip">не согласны</span>'; render();
 }
 // Сначала уровень, потом масть: две строки крупных кнопок вместо таблицы из 25
 function bidPad(legal, pass) {
@@ -161,7 +179,7 @@ function bidPad(legal, pass) {
 }
 // ---- ход игры ----
 function doAct(a) {
-  const n = st.tricks.length; hinted = null; sel = [];
+  const n = st.tricks.length; hinted = null; sel = []; offer = 0;
   E.act(st, a); save(KEY, st);
   if (st.tricks.length > n) hold = st.tricks[n].cards;
 }
@@ -232,6 +250,9 @@ $('#app').addEventListener('click', e => {
   if (!mine()) return;
   if (d.l) { lvl = +d.l; return render(); }
   if (d.a === 'hint') return hint();
+  if (d.a === 'offer') { offer = offer ? 0 : 1; return render(); }
+  if (d.n) { offer += +d.n; return render(); }
+  if (d.x) return propose(+d.x);
   if (d.a === 'take') return user({ type: 'take' });
   if (d.a === 'discard') return sel.length === 2 && user({ type: 'discard', cards: sel });
   if (d.b) return user(st.phase === 'contract' ? { type: 'contract', bid: +d.b } : { type: 'bid', bid: d.b === 'pass' ? null : d.b === 'mis' ? E.MISERE : +d.b });
@@ -269,7 +290,7 @@ $('#home').addEventListener('click', e => {
   ({ hPlay: enter, hNew: showNew, hSet: () => showSettings(), hHelp: showHelp })[b.id]?.();
 });
 function enter() { screen = 'game'; if (skip) skip(); loop(); }
-function goHome() { epoch++; if (skip) skip(); hold = null; sel = []; hinted = null; busy = false; seen = ''; screen = 'home'; render(); }
+function goHome() { epoch++; if (skip) skip(); hold = null; sel = []; hinted = null; busy = false; offer = 0; seen = ''; screen = 'home'; render(); }
 function begin() { onClose = null; if (sheet.open) sheet.close(); st = E.newGame(draft); screen = 'game'; shownDeal = ''; restart(); }
 
 // ---- листы ----
@@ -312,7 +333,7 @@ function showResult() {
   $('#sHome').onclick = () => { onClose = null; sheet.close(); goHome(); }; $('#sNext').onclick = () => sheet.close();
 }
 function advance() { if (st.phase !== 'done') return; if (st.over) { st = E.newGame(draft); shownDeal = ''; } else E.nextDeal(st); restart(); }
-function restart() { epoch++; if (skip) skip(); hold = null; sel = []; hinted = null; busy = false; seen = ''; save(KEY, st); loop(); }
+function restart() { epoch++; if (skip) skip(); hold = null; sel = []; hinted = null; busy = false; offer = 0; seen = ''; save(KEY, st); loop(); }
 function showScore() {
   if (st.phase === 'done') return showResult();
   openSheet(`${head2('Счёт')}<div style="height:14px"></div>${standings()}` + (st.log.length ? `<details><summary>Цифрами</summary>${scoreTable()}</details><details><summary>Прошлые сдачи</summary><table><tbody>${st.log.slice().reverse().map(x => `<tr><td>${x.n}. ${outcome(x)}</td><td>${x.delta ? sgn(x.delta[0]) : ''}</td></tr>`).join('')}</tbody></table></details>` : ''));
@@ -341,7 +362,7 @@ function showNew() {
   }; });
 }
 function showHelp() {
-  openSheet(`${head2('Правила')}<h3>Управление</h3><div class="grp help"><p>Коснись карты, чтобы поднять её, и ещё раз, чтобы сходить. Или просто смахни её вверх.</p><p>Взятка лежит на столе недолго. Коснись стола, чтобы не ждать.</p></div>
+  openSheet(`${head2('Правила')}<h3>Управление</h3><div class="grp help"><p>Коснись карты, чтобы поднять её, и ещё раз, чтобы сходить. Или просто смахни её вверх.</p><p>Если исход ясен, нажми «Предложить» и назови, сколько из оставшихся взяток возьмёшь. Соперники согласятся, если игрой не получат больше. На висте считаются взятки обоих вистующих.</p><p>Взятка лежит на столе недолго. Коснись стола, чтобы не ждать.</p></div>
   <h3>Коротко об игре</h3><div class="grp help"><p><b>Торговля.</b> Кто заявил больше, забирает прикуп, сносит две карты и заказывает игру: сколько взяток возьмёт и какая масть козырная.</p><p><b>Вист.</b> Соперники решают, мешать ли играющему. На шестерной вистующие должны взять 4 взятки, на семерной – 2, дальше – 1.</p><p><b>Ход.</b> Нужно класть карту в масть хода. Нет масти – козырь, нет и козыря – любую.</p><p><b>Мизер.</b> Играющий обязуется не взять ни одной взятки.</p><p><b>Распасы.</b> Все спасовали: каждый старается взять поменьше, козырей нет.</p></div>
   <h3>Счёт</h3><div class="grp help"><p><b>Пуля</b> растёт за сыгранные игры: 2 очка за шестерную, 4 за семерную, дальше 6, 8 и 10. Мизер – 10.</p><p><b>Гора</b> – штраф за недобор и распасы.</p><p><b>Висты</b> пишут за взятки против играющего. В конце всё пересчитывается в висты, сумма у троих всегда ноль.</p></div>`);
   $('#sX').onclick = () => sheet.close();
